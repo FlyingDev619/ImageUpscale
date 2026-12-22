@@ -86,7 +86,7 @@ def save_epoch_preview(
         "white",
     )
     draw = ImageDraw.Draw(canvas)
-    labels = ("Bicubic x4", "GAN x4", "HR target")
+    labels = ("Simple resize x4", "GAN x4", "HR target")
     was_training = generator.training
     generator.eval()
     try:
@@ -96,7 +96,7 @@ def save_epoch_preview(
                 high_image = tensor_to_image(high)
                 generated = generator(low.unsqueeze(0).to(device)).squeeze(0)
                 images = (
-                    low_image.resize(high_image.size, Image.Resampling.BICUBIC),
+                    low_image.resize(high_image.size, Image.Resampling.NEAREST),
                     tensor_to_image(generated),
                     high_image,
                 )

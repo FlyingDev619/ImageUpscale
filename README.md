@@ -25,6 +25,9 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
+Activate the virtual environment before running the examples below. Run them
+from the project root so dataset and checkpoint paths resolve correctly.
+
 Verify that PyTorch can use the GPU:
 
 ```powershell
@@ -55,7 +58,7 @@ This example randomly selects 500 eligible images. Omit `--num-images` to use
 all eligible images; `--seed` controls the repeatable image selection.
 
 ```powershell
-& .\.venv\Scripts\python.exe .\src\train.py --data .\data\coco_val2017\val2017 --num-images 500 --seed 42 --epochs 50 --batch-size 2 --patch-size 256 --device cuda
+python .\src\train.py --data .\data\coco_val2017\val2017 --num-images 500 --seed 42 --epochs 50 --batch-size 2 --patch-size 256 --device cuda
 ```
 
 After each epoch, the console reports progress and mean generator/discriminator
@@ -64,7 +67,8 @@ losses. Checkpoints are written to `checkpoints\`:
 - `latest.pt`: latest full training state
 - `generator.pt`: latest generator for inference
 - `generator_epoch_NNN.pt`: generator snapshot for each epoch
-- `previews\epoch_NNN.png`: comparison of bicubic upscaling, GAN output, and
+- `previews\epoch_NNN.png`: comparison of simple nearest-neighbor resizing,
+  GAN output, and
   HR target for up to five fixed training crops
 
 If `checkpoints\latest.pt` exists, training automatically restores both
@@ -78,16 +82,36 @@ Useful options include `--num-images`, `--patches-per-image`, `--batch-size`,
 `--patch-size`, `--epochs`, `--seed`, and `--device`. `--device auto` uses CUDA
 when available; `--device cuda` requires a CUDA-enabled PyTorch installation.
 
-## Upscale an image
+## Image upscaling UI
+
+Launch the desktop app:
 
 ```powershell
-& .\.venv\Scripts\python.exe .\src\upscale.py --input .\input.jpg --output .\outputs\input_4x.png --checkpoint .\checkpoints\generator.pt --device cuda
+python .\src\ui.py
+```
+
+Choose an input image, select a trained model checkpoint (defaults to
+`checkpoints\generator.pt`), and click **Upscale with GAN**. The app displays
+the original, a simple nearest-neighbor 4x resize with no GAN, and the GAN's
+4x result, with the original above both 4x previews. Use **Save GAN result**
+to export the generated image. Choose `auto` to use CUDA when available, or
+select CPU/CUDA explicitly. Large images are processed in overlapping tiles
+to limit GPU memory use. Each image is initially centered and fitted to its
+panel while preserving its aspect ratio. Scroll the mouse wheel over a panel
+to zoom that image, drag it to pan, or use its individual scrollbars. These
+view controls do not change the source or saved GAN result. The app uses a
+dark theme, and rapid wheel input is grouped to avoid excessive redraws.
+
+## Upscale from the command line
+
+```powershell
+python .\src\upscale.py --input .\input.jpg --output .\outputs\input_4x.png --checkpoint .\checkpoints\generator.pt --device cuda
 ```
 
 For a folder of images:
 
 ```powershell
-& .\.venv\Scripts\python.exe .\src\upscale.py --input .\photos --output .\outputs --checkpoint .\checkpoints\generator.pt --device cuda
+python .\src\upscale.py --input .\photos --output .\outputs --checkpoint .\checkpoints\generator.pt --device cuda
 ```
 
 The generator outputs an image four times the input width and height. GANs can
@@ -99,4 +123,6 @@ important.
 - `src/data.py`: image discovery, random HR crops, and LR/HR pairs
 - `src/model.py`: generator and discriminator
 - `src/train.py`: training, checkpoints, and epoch previews
-- `src/upscale.py`: single-image and folder inference
+- `src/inference.py`: model loading and tiled 4x inference
+- `src/ui.py`: desktop image selection, comparison, and saving
+- `src/upscale.py`: single-image and folder command-line inference

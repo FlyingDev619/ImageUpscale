@@ -1,15 +1,16 @@
 import argparse
 from pathlib import Path
 
-import numpy as np
 from PIL import Image
 import torch
 
 if __package__:
     from .data import IMAGE_EXTENSIONS
+    from .inference import load_generator, upscale_image_tiled
     from .model import Generator
 else:
     from data import IMAGE_EXTENSIONS
+    from inference import load_generator, upscale_image_tiled
     from model import Generator
 
 
@@ -29,14 +30,9 @@ def upscale_image(
     device: torch.device,
 ) -> None:
     with Image.open(image_path) as image:
-        image = image.convert("RGB")
-        input_tensor = torch.from_numpy(np.array(image, dtype=np.float32, copy=True))
-    input_tensor = input_tensor.permute(2, 0, 1).unsqueeze(0).div_(255.0).to(device)
-    with torch.inference_mode():
-        output = generator(input_tensor).squeeze(0).clamp_(0, 1).cpu()
-    result = output.permute(1, 2, 0).mul(255).round().byte().numpy()
+        result = upscale_image_tiled(image.convert("RGB"), generator, device)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(result, mode="RGB").save(output_path)
+    result.save(output_path)
     print(f"{image_path} -> {output_path}")
 
 
@@ -50,12 +46,7 @@ def main() -> None:
         "cuda" if args.device == "cuda" or (args.device == "auto" and torch.cuda.is_available()) else "cpu"
     )
 
-    checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
-    if checkpoint.get("scale") != 4 or "generator" not in checkpoint:
-        raise ValueError("Checkpoint is not a compatible 4x generator checkpoint")
-    generator = Generator().to(device)
-    generator.load_state_dict(checkpoint["generator"])
-    generator.eval()
+    generator = load_generator(args.checkpoint, device)
 
     if args.input.is_file():
         output_path = args.output
