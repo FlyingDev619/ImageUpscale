@@ -138,6 +138,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--learning-rate", type=float, default=1e-4)
     parser.add_argument("--adversarial-weight", type=float, default=1e-3)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    parser.add_argument(
+        "--fresh-start",
+        action="store_true",
+        help="Ignore checkpoints\\latest.pt and start training from new weights",
+    )
     return parser.parse_args()
 
 
@@ -175,6 +180,42 @@ def main() -> None:
     adversarial_loss = nn.BCEWithLogitsLoss()
     args.output.mkdir(parents=True, exist_ok=True)
     preview_dir = args.output / "previews"
+    latest_checkpoint = args.output / "latest.pt"
+    start_epoch = 1
+    if latest_checkpoint.is_file() and not args.fresh_start:
+        checkpoint = torch.load(latest_checkpoint, map_location="cpu", weights_only=True)
+        required_keys = {
+            "epoch",
+            "generator",
+            "discriminator",
+            "generator_optimizer",
+            "discriminator_optimizer",
+        }
+        missing_keys = required_keys.difference(checkpoint)
+        if missing_keys:
+            missing = ", ".join(sorted(missing_keys))
+            raise ValueError(f"Training checkpoint is missing required fields: {missing}")
+        if not isinstance(checkpoint["epoch"], int) or checkpoint["epoch"] < 1:
+            raise ValueError("Training checkpoint has an invalid completed epoch")
+
+        generator.load_state_dict(checkpoint["generator"])
+        discriminator.load_state_dict(checkpoint["discriminator"])
+        g_optimizer.load_state_dict(checkpoint["generator_optimizer"])
+        d_optimizer.load_state_dict(checkpoint["discriminator_optimizer"])
+        start_epoch = checkpoint["epoch"] + 1
+        if start_epoch > args.epochs:
+            raise ValueError(
+                f"Checkpoint is already at epoch {checkpoint['epoch']}, but --epochs is "
+                f"{args.epochs}. Increase --epochs to continue, or use --fresh-start."
+            )
+        print(
+            f"Resuming from epoch {start_epoch}/{args.epochs} "
+            f"using {latest_checkpoint.resolve()}",
+            flush=True,
+        )
+    elif args.fresh_start:
+        print("Starting with new model weights (--fresh-start).", flush=True)
+
     selected_count = len(dataset.paths)
     selected_label = "image" if selected_count == 1 else "images"
     eligible_label = "image" if dataset.available_image_count == 1 else "images"
@@ -186,7 +227,7 @@ def main() -> None:
         f"({dataset.available_image_count} eligible {eligible_label})",
         flush=True,
     )
-    for epoch in range(1, args.epochs + 1):
+    for epoch in range(start_epoch, args.epochs + 1):
         generator.train()
         discriminator.train()
         g_total = 0.0

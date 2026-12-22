@@ -67,6 +67,13 @@ losses. Checkpoints are written to `checkpoints\`:
 - `previews\epoch_NNN.png`: comparison of bicubic upscaling, GAN output, and
   HR target for up to five fixed training crops
 
+If `checkpoints\latest.pt` exists, training automatically restores both
+networks and their optimizers, then continues at the next epoch. `--epochs`
+is the total target epoch, so increase it when resuming a run that has already
+reached the previous target. If training is interrupted during an epoch, it
+resumes from the last fully saved epoch. Pass `--fresh-start` to ignore the
+existing checkpoint and initialize new weights.
+
 Useful options include `--num-images`, `--patches-per-image`, `--batch-size`,
 `--patch-size`, `--epochs`, `--seed`, and `--device`. `--device auto` uses CUDA
 when available; `--device cuda` requires a CUDA-enabled PyTorch installation.
