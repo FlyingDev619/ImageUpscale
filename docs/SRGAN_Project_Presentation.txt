@@ -1,0 +1,88 @@
+SRGAN 4x Image Upscaler - Presentation Documentation
+==========================================================
+
+Scope
+This document describes the implementation in this repository. It distinguishes the project's educational SRGAN-style baseline from the original full SRGAN.
+
+1. Introduction to SRGAN
+------------------------
+
+Purpose:
+This project implements a 4x image super-resolution system based on the SRGAN idea: reconstruct a high-resolution (HR) image from a low-resolution (LR) image using a learned generator and a discriminator that encourages realistic detail.
+
+Super-resolution problem:
+A 4x super-resolution system maps an LR image of size N x N to an HR result of size 4N x 4N. This is ill-posed because many possible HR textures can correspond to the same LR input. Pixel-wise models often favor safe averages, which can be blurry. A GAN can add image-specific texture and sharper structure, but can also invent details that are not present in the scene.
+
+SRGAN concept:
+Original SRGAN work uses a residual generator and an adversarial discriminator to produce perceptually convincing HR images. A perceptual/content objective helps preserve structure, while adversarial learning encourages outputs that appear realistic. This project is explicitly an educational SRGAN-style baseline, not a full reproduction: it uses L1 pixel loss and omits the original VGG perceptual-loss pipeline.
+
+Project scope:
+The project accepts HR training photos, creates aligned LR/HR pairs dynamically with bicubic downsampling, trains an 8-block residual generator and a convolutional discriminator, saves checkpoints, creates epoch previews, and provides tiled CLI/UI inference.
+
+2. Model Architecture
+---------------------
+
+Generator:
+The generator starts with a 3-channel to 64-channel 9x9 convolution and PReLU. Eight residual blocks follow. Each residual block uses two 3x3 convolutions, BatchNorm, and PReLU in the residual branch. A 3x3 BatchNorm bridge combines the residual feature output with entry features. Two 2x upsampling stages use 3x3 convolutions, PixelShuffle(2), and PReLU. A final 9x9 convolution produces 3 channels and sigmoid activation scales output to [0, 1].
+
+Tensor flow:
+For default 64x64 LR input patches, entry and residual operations preserve 64x64 resolution. The first PixelShuffle stage changes resolution from 64x64 to 128x128 and then the second stage to 256x256. The final output is a 256x256 RGB patch for a 256x256 HR target.
+
+Discriminator:
+The discriminator uses eight 3x3 convolutional stages with stride 1 or 2. Channel widths are 64, 64, 128, 128, 256, 256, 512, and 512. BatchNorm is used after stages except the first, and LeakyReLU(0.2) follows convolution stages. The final 3x3 convolution produces logits. The implementation uses patch-style spatial logits rather than flattening to one fully connected real/fake score.
+
+Why the components matter:
+Residual blocks model local detail without making the network a purely feed-forward pixel mapping. PixelShuffle provides learned 2x resolution expansion at each stage and gives 4x overall scaling. The discriminator supplies an adversarial gradient that may improve realism beyond L1 alone.
+
+3. Training
+-----------
+
+Data and patch generation:
+The dataset loader recursively finds supported image formats and rejects unreadable or undersized files. Random HR patches are sampled from selected source images and RGB-converted. Default patches are 256x256; a matching 64x64 LR patch is generated with bicubic downsampling. Random left-right flip, top-bottom flip, and 90-degree rotation augmentations are applied.
+
+Dataset construction:
+The repository documentation includes COCO use and a 10k DIV2K-derived dataset workflow. In the supplied-DIV2K-only 10k reconstruction, 000001 through 000800 are copies of the 800 DIV2K train HR originals and later entries are derived 512x512 crops/augmentations. This dataset mixing should be stated accurately in the presentation; it is not 10,000 unique DIV2K photographs.
+
+Training setup:
+The default loader creates 16 patches per selected image per epoch, unless --patches-per-image is changed. Training uses PyTorch DataLoader batches, Adam optimizers for generator and discriminator with learning rate 1e-4 (betas 0.9 and 0.999), and either CPU or CUDA.
+
+Losses:
+The discriminator loss is the mean of BCE-with-logits losses for real patches labeled 1 and generated patches labeled 0. The generator content loss is L1 between generated and target HR patches. Its adversarial term applies BCE with generated logits and target labels 1, weighted by default 1e-3.
+
+Optimization cycle:
+For each batch, the generator creates fake HR patches. The discriminator is updated using real and detached fake patches. The discriminator parameters are then frozen while the generator is updated from L1 and adversarial losses. They are re-enabled before the next batch.
+
+Checkpoints and epoch previews:
+The system saves latest.pt with both networks and optimizers, generator.pt, and generator_epoch_NNN.pt snapshots. After each epoch it creates a preview with five randomly selected dataset images. Current preview code labels columns Original, Simple 4x resize, and SRGAN. The random sample is reproducible by seed + epoch.
+
+Presentation command:
+The dataset/COCO example in the README is illustrative: python .\src\train.py --data .\data\coco_val2017\val2017 --num-images 500 --seed 42 --epochs 50 --batch-size 2 --patch-size 256 --device cuda. The README also shows a 10k dataset command with 100 epochs and batch size 3. Report the actual completed command/checkpoint/epoch in the presentation rather than assuming one of these examples ran.
+
+4. Result
+---------
+
+Available evidence:
+The repository contains checkpoint files and epoch previews. checkpoint/previews includes epoch_050.png and earlier previews in the supplied workspace, but previews alone do not establish a controlled test score or a specific dataset training run.
+
+How to evaluate the results:
+Compare the three preview columns: HR original, nearest-neighbor 4x baseline, and SRGAN output. Look for reduced blur, reconstructed edges, texture plausibility, and artifacts. Nearest-neighbor is intentionally simple and is not a state-of-the-art baseline.
+
+Qualitative interpretation:
+An improvement should mean the GAN appears sharper or has more useful texture than the simple resize. If the GAN creates hallucinated textures, impossible edges, or unstable patterns, adversarial weight/training or data should be reviewed. SRGAN outputs should not be described as exact recovery of unavailable detail.
+
+Metrics recommended:
+For a defensible result chapter, add PSNR and SSIM on a held-out dataset and, if desired, perceptual metrics or human preference scores. Keep training and evaluation sets separate. Report mean and standard deviation, and show failed or adversarial cases as well as successes.
+
+Limitations:
+No repository-provided held-out quantitative score or reliable run log is documented here. The implementation uses pixel L1 rather than VGG perceptual loss, discriminator logits are spatial, and GAN quality can vary substantially by data and checkpoint. Dataset leakage and derived crops should be considered when interpreting 10k-data results.
+
+Suggested presentation wording:
+"The system was trained as an educational SRGAN-style 4x model. Epoch previews compare an HR reference, simple nearest-neighbor enlargement, and the learned GAN output. Visual examples demonstrate the project pipeline, while final claims should be limited until held-out PSNR/SSIM and controlled qualitative evaluation are reported."
+
+Key repository files
+src/model.py - generator and discriminator
+src/data.py - dataset discovery and LR/HR patch generation
+src/train.py - training loop, checkpoints, and epoch previews
+src/inference.py - model loading and tiled inference
+src/ui.py - desktop comparison interface
+src/upscale.py - command-line inference

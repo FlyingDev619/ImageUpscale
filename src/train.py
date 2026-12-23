@@ -56,13 +56,22 @@ def tensor_to_image(tensor: torch.Tensor) -> Image.Image:
     return Image.fromarray(pixels)
 
 
-def create_preview_samples(dataset: RandomPatchDataset) -> list[tuple[torch.Tensor, torch.Tensor]]:
+def create_preview_samples(
+    dataset: RandomPatchDataset,
+    epoch: int,
+    seed: int,
+    count: int = 5,
+) -> list[tuple[torch.Tensor, torch.Tensor]]:
     random_state = random.getstate()
     try:
-        random.seed(0)
+        image_rng = random.Random(seed + epoch)
+        image_indices = image_rng.sample(
+            range(len(dataset.paths)),
+            k=min(count, len(dataset.paths)),
+        )
         return [
-            dataset[index * dataset.patches_per_image]
-            for index in range(min(5, len(dataset.paths)))
+            dataset[image_index * dataset.patches_per_image]
+            for image_index in image_indices
         ]
     finally:
         random.setstate(random_state)
@@ -86,7 +95,7 @@ def save_epoch_preview(
         "white",
     )
     draw = ImageDraw.Draw(canvas)
-    labels = ("Simple resize x4", "GAN x4", "HR target")
+    labels = ("Original", "Simple 4x resize", "SRGAN")
     was_training = generator.training
     generator.eval()
     try:
@@ -96,9 +105,9 @@ def save_epoch_preview(
                 high_image = tensor_to_image(high)
                 generated = generator(low.unsqueeze(0).to(device)).squeeze(0)
                 images = (
+                    high_image,
                     low_image.resize(high_image.size, Image.Resampling.NEAREST),
                     tensor_to_image(generated),
-                    high_image,
                 )
                 top = gap + row * (preview_size + label_height + gap)
                 for column, (label, image) in enumerate(zip(labels, images)):
@@ -163,7 +172,6 @@ def main() -> None:
         num_images=args.num_images,
         seed=args.seed,
     )
-    preview_samples = create_preview_samples(dataset)
     loader = DataLoader(
         dataset,
         batch_size=args.batch_size,
@@ -293,6 +301,7 @@ def main() -> None:
             generator_checkpoint,
             args.output / f"generator_epoch_{epoch:03d}.pt",
         )
+        preview_samples = create_preview_samples(dataset, epoch, args.seed)
         preview_path = preview_dir / f"epoch_{epoch:03d}.png"
         save_epoch_preview(preview_samples, generator, device, preview_path)
         model_path = args.output / f"generator_epoch_{epoch:03d}.pt"
@@ -302,7 +311,10 @@ def main() -> None:
             flush=True,
         )
         print(f"Model: {model_path.resolve()}", flush=True)
-        print(f"{len(preview_samples)}-image result: {preview_path.resolve()}", flush=True)
+        print(
+            f"{len(preview_samples)} random-image result: {preview_path.resolve()}",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":

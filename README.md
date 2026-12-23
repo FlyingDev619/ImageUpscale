@@ -59,6 +59,8 @@ all eligible images; `--seed` controls the repeatable image selection.
 
 ```powershell
 python .\src\train.py --data .\data\coco_val2017\val2017 --num-images 500 --seed 42 --epochs 50 --batch-size 2 --patch-size 256 --device cuda
+
+python ./src/train.py --data ./data/flickr8k_div2k_10k --num-images 10000 --seed 42 --epochs 100 --batch-size 3 --patch-size 256 --device cuda
 ```
 
 After each epoch, the console reports progress and mean generator/discriminator
@@ -67,9 +69,9 @@ losses. Checkpoints are written to `checkpoints\`:
 - `latest.pt`: latest full training state
 - `generator.pt`: latest generator for inference
 - `generator_epoch_NNN.pt`: generator snapshot for each epoch
-- `previews\epoch_NNN.png`: comparison of simple nearest-neighbor resizing,
-  GAN output, and
-  HR target for up to five fixed training crops
+- `previews\epoch_NNN.png`: after each epoch, an original HR crop, simple
+  nearest-neighbor 4x resize, and SRGAN 4x result for five randomly selected
+  training images
 
 If `checkpoints\latest.pt` exists, training automatically restores both
 networks and their optimizers, then continues at the next epoch. `--epochs`
